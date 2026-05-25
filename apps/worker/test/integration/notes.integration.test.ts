@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { call, loginAs, newCtx, seedCon, type Ctx } from '../helpers.js';
+import { FEATURES } from '../../src/features.js';
 import type {
   NotePrefsView,
   RoomNotesView,
@@ -55,7 +56,9 @@ async function setupPair(): Promise<{
   };
 }
 
-describe('integration: room notes (pinned + feed)', () => {
+// Notes is behind a feature flag (see src/features.ts). These tests
+// exercise the mounted routes, so they only run when the flag is on.
+describe.skipIf(!FEATURES.notes)('integration: room notes (pinned + feed)', () => {
   it('GET returns empty pinned + empty feed for a fresh room', async () => {
     const { ctx, roomId } = await setupPair();
     const r = await call(ctx, 'GET', `/api/rooms/${roomId}/notes`);
@@ -237,7 +240,7 @@ describe('integration: room notes (pinned + feed)', () => {
   });
 });
 
-describe('integration: room note notifications (per-source-roommate prefs)', () => {
+describe.skipIf(!FEATURES.notes)('integration: room note notifications (per-source-roommate prefs)', () => {
   it('GET returns one row per OTHER roommate, defaulting enabled=false', async () => {
     const { ctx, friendRoommateId, roomId } = await setupPair();
     const r = await call(ctx, 'GET', `/api/rooms/${roomId}/notes/notifications`);
