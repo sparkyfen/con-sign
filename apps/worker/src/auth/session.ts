@@ -25,6 +25,10 @@ export const SESSION_COOKIE = 'cs_session';
  * an entire venue's traffic into one bucket.
  */
 export const VISITOR_ID_COOKIE = 'cs_visitor';
+/** Per-attempt id for a Bluesky sign-in, set at start and read at the callback. */
+export const BSKY_SIGN_IN_COOKIE = 'cs_bsky_sign_in';
+/** Matches the 10 minute TTL on the OAuth state record in auth/bsky/client.ts. */
+export const BSKY_SIGN_IN_TTL_SEC = 600;
 export const unlockCookieName = (roomId: string): string => `cs_unlock_${roomId}`;
 
 export interface UserSessionPayload {

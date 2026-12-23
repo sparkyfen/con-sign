@@ -4,6 +4,8 @@ import { HttpError } from '../errors.js';
 import { requireUser } from '../auth/middleware.js';
 import { createBskyClient } from '../auth/bsky/client.js';
 import {
+  BSKY_SIGN_IN_COOKIE,
+  BSKY_SIGN_IN_TTL_SEC,
   SESSION_COOKIE,
   buildCookie,
   clearCookie,
@@ -44,6 +46,15 @@ async function readActiveUserId(c: Context<Env>): Promise<string | null> {
 
 // ─── BlueSky OAuth ─────────────────────────────────────────────────────────
 
+const BSKY_COOKIE_PATH = '/api/auth/bsky';
+
+const bskyCallbackFailed = (): HttpError =>
+  new HttpError(
+    400,
+    'bsky_callback_failed',
+    'Bluesky sign-in could not complete. Start over from the login page.',
+  );
+
 authRoutes.get('/bsky/client-metadata.json', async (c) => {
   const client = await createBskyClient(c.env);
   return c.json(client.clientMetadata);
@@ -59,13 +70,26 @@ authRoutes.get('/bsky/start', async (c) => {
   if (!handle) throw new HttpError(400, 'invalid_request', 'handle query param required');
 
   const client = await createBskyClient(c.env);
+  const signInId = crypto.randomUUID();
   const url = await client.authorize(handle, {
     scope: 'atproto transition:generic',
+    state: signInId,
   });
+  c.header(
+    'Set-Cookie',
+    buildCookie(BSKY_SIGN_IN_COOKIE, signInId, {
+      secure: isSecureRequest(c),
+      maxAgeSec: BSKY_SIGN_IN_TTL_SEC,
+      path: BSKY_COOKIE_PATH,
+    }),
+  );
   return c.redirect(url.toString(), 302);
 });
 
 authRoutes.get('/bsky/callback', async (c) => {
+  const signInId = readCookie(c.req.header('Cookie'), BSKY_SIGN_IN_COOKIE);
+  if (!signInId) throw bskyCallbackFailed();
+
   const client = await createBskyClient(c.env);
   const url = new URL(c.req.url);
 
@@ -76,16 +100,15 @@ authRoutes.get('/bsky/callback', async (c) => {
   // Convert all of those into a single 400 the UI can render as a
   // "Bluesky sign-in didn't complete — try again" page.
   let oauthSession;
+  let returnedId: string | null;
   try {
-    ({ session: oauthSession } = await client.callback(url.searchParams));
+    ({ session: oauthSession, state: returnedId } = await client.callback(url.searchParams));
   } catch (err) {
     console.error('bsky callback failed', err);
-    throw new HttpError(
-      400,
-      'bsky_callback_failed',
-      'Bluesky sign-in could not complete. Start over from the login page.',
-    );
+    throw bskyCallbackFailed();
   }
+  // Must stay ahead of every identity and session write below.
+  if (returnedId !== signInId) throw bskyCallbackFailed();
 
   const did = oauthSession.did;
   // Public AppView returns handle + avatar without needing the user's DPoP-
@@ -131,6 +154,11 @@ authRoutes.get('/bsky/callback', async (c) => {
       secure: isSecureRequest(c),
       maxAgeSec: session.exp - session.iat,
     }),
+  );
+  c.header(
+    'Set-Cookie',
+    clearCookie(BSKY_SIGN_IN_COOKIE, { secure: isSecureRequest(c), path: BSKY_COOKIE_PATH }),
+    { append: true },
   );
   return c.redirect('/', 302);
 });
