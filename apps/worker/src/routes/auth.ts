@@ -155,11 +155,8 @@ authRoutes.get('/bsky/callback', async (c) => {
       maxAgeSec: session.exp - session.iat,
     }),
   );
-  c.header(
-    'Set-Cookie',
-    clearCookie(BSKY_SIGN_IN_COOKIE, { secure: isSecureRequest(c), path: BSKY_COOKIE_PATH }),
-    { append: true },
-  );
+  // The sign-in cookie is left to expire: clearing it here could remove the
+  // cookie of a newer attempt from another tab. Each attempt is single-use.
   return c.redirect('/', 302);
 });
 

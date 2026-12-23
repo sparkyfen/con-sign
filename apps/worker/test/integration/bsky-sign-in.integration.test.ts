@@ -101,8 +101,20 @@ describe('integration: Bluesky sign-in', () => {
   it('uses each attempt once', async () => {
     const ctx = newCtx();
     await start(ctx, 'a.test');
-    await finish(ctx, 'a.test', 'did:plc:a');
-    pending.set('a.test', null);
+    expect((await finish(ctx, 'a.test', 'did:plc:a')).status).toBe(302);
     expect((await finish(ctx, 'a.test', 'did:plc:a')).status).toBe(400);
+  });
+
+  it('keeps a newer attempt usable when an older one finishes after it starts', async () => {
+    const ctx = newCtx();
+    await start(ctx, 'a.test');
+    vi.stubGlobal('fetch', async () => {
+      await start(ctx, 'b.test');
+      return Response.json({ handle: 'someone.bsky.social' });
+    });
+    expect((await finish(ctx, 'a.test', 'did:plc:a')).status).toBe(302);
+
+    vi.stubGlobal('fetch', async () => Response.json({ handle: 'someone.bsky.social' }));
+    expect((await finish(ctx, 'b.test', 'did:plc:b')).status).toBe(302);
   });
 });
